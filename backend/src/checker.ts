@@ -4,6 +4,7 @@
 
 import { pool } from "./db";
 import { checkHttp, checkPing, checkTcp, type CheckResult } from "./checks";
+import { openIncident, resolveIncident } from "./incidents";
 
 type Monitor = {
   id: number;
@@ -41,17 +42,11 @@ async function processMonitor(m: Monitor) {
   await pool.query(`UPDATE monitors SET status = $1 WHERE id = $2`, [newStatus, m.id]);
 
   // Only act when the status CHANGES (up -> down or down -> up).
+  const subject = { kind: "monitor", id: m.id, name: m.name } as const;
   if (newStatus === "down" && m.status !== "down") {
-    await pool.query(`INSERT INTO incidents (monitor_id, reason) VALUES ($1, $2)`, [m.id, result.error]);
-    console.log(`🔴 DOWN: ${m.name} (${m.target}): ${result.error}`);
-    // Step 4: send a Telegram/email alert here.
+    await openIncident(subject, result.error ?? "Check failed");
   } else if (newStatus === "up" && m.status === "down") {
-    await pool.query(
-      `UPDATE incidents SET resolved_at = now() WHERE monitor_id = $1 AND resolved_at IS NULL`,
-      [m.id],
-    );
-    console.log(`🟢 RECOVERED: ${m.name} (${m.target})`);
-    // Step 4: send a "recovered" alert here.
+    await resolveIncident(subject);
   }
 }
 
