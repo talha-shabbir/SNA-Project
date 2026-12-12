@@ -31,5 +31,3 @@ cp .env.example .env   # paste the token you received
 npm install
 npm start
 ```
-
-See [NOTES.md](NOTES.md) for how everything works.
