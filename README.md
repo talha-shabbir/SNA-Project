@@ -7,7 +7,8 @@ Semester project for Systems & Network Administration.
 
 ## Status
 - ✅ Backend API + checker (HTTP, ICMP ping, TCP port checks, incident tracking)
-- ⏳ Server agent, dashboard, alerts, Docker, cloud deployment, CI/CD
+- ✅ Server agent (CPU, memory, disk, network, load, uptime) with offline detection
+- ⏳ Dashboard, alerts, Docker, cloud deployment, CI/CD
 
 ## Run locally
 Requires Node.js 22+ and PostgreSQL.
@@ -21,4 +22,14 @@ npm run migrate
 npm run dev
 ```
 
-API: http://localhost:4000/api/health. See [NOTES.md](NOTES.md) for how everything works.
+API: http://localhost:4000/api/health
+
+To report a machine's health, register it (`POST /api/servers` with a name), then:
+```bash
+cd agent
+cp .env.example .env   # paste the token you received
+npm install
+npm start
+```
+
+See [NOTES.md](NOTES.md) for how everything works.
