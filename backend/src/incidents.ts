@@ -14,11 +14,15 @@ export type Subject = {
 // written by us (never user input), so putting them into SQL is safe.
 const COLUMN = { monitor: "monitor_id", server: "server_id" } as const;
 
-export async function openIncident(subject: Subject, reason: string) {
-  await pool.query(`INSERT INTO incidents (${COLUMN[subject.kind]}, reason) VALUES ($1, $2)`, [
-    subject.id,
-    reason,
-  ]);
+// startedAt: when the outage really began, if we know it's earlier than now.
+// (A server is only declared offline 60s after its last report, but the
+// outage started at that last report.)
+export async function openIncident(subject: Subject, reason: string, startedAt?: Date) {
+  await pool.query(
+    `INSERT INTO incidents (${COLUMN[subject.kind]}, reason, started_at)
+     VALUES ($1, $2, COALESCE($3::timestamptz, now()))`,
+    [subject.id, reason, startedAt ?? null],
+  );
   console.log(`🔴 DOWN: ${subject.kind} "${subject.name}": ${reason}`);
   // Step 4: send a Telegram/email alert here.
 }

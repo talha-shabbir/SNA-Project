@@ -75,16 +75,18 @@ async function checkDueMonitors() {
 const OFFLINE_AFTER_SECONDS = 60; // agent reports every 15s, so 4 missed reports
 
 async function checkServerHeartbeats() {
-  const { rows } = await pool.query<{ id: number; name: string }>(
+  const { rows } = await pool.query<{ id: number; name: string; last_seen_at: Date }>(
     `UPDATE servers SET status = 'offline'
      WHERE status = 'online' AND last_seen_at < now() - make_interval(secs => $1)
-     RETURNING id, name`,
+     RETURNING id, name, last_seen_at`,
     [OFFLINE_AFTER_SECONDS],
   );
   for (const s of rows) {
+    // The outage began at the last report, not now (when we noticed).
     await openIncident(
       { kind: "server", id: s.id, name: s.name },
       `Agent stopped reporting (no data for ${OFFLINE_AFTER_SECONDS}s)`,
+      s.last_seen_at,
     );
   }
 }
