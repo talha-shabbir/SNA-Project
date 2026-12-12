@@ -6,6 +6,7 @@ import "./index.css";
 import { Layout } from "./components/Layout";
 import { Overview } from "./pages/Overview";
 import { MonitorDetail } from "./pages/MonitorDetail";
+import { ServerDetail } from "./pages/ServerDetail";
 
 const router = createBrowserRouter([
   {
@@ -14,6 +15,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: "monitors/:id", element: <MonitorDetail /> },
+      { path: "servers/:id", element: <ServerDetail /> },
     ],
   },
 ]);

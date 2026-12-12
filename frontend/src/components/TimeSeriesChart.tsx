@@ -74,7 +74,7 @@ export function TimeSeriesChart({ data, timeKey, series, formatValue, windowMinu
           tick={{ fontSize: 11, fill: "#64748b" }}
           tickLine={false}
           axisLine={false}
-          width={64}
+          width={76}
         />
         <Tooltip
           labelFormatter={(t) => formatDateTime(new Date(Number(t)).toISOString())}
