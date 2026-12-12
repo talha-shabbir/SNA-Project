@@ -8,11 +8,20 @@ Semester project for Systems & Network Administration.
 ## Status
 - ✅ Backend API + checker (HTTP, ICMP ping, TCP port checks, incident tracking)
 - ✅ Server agent (CPU, memory, disk, network, load, uptime) with offline detection
-- ⏳ Dashboard, alerts, Docker, cloud deployment, CI/CD
+- ✅ Web dashboard (live status, graphs, server health, incident history)
+- ⏳ Alerts, Docker, cloud deployment, CI/CD
+
+## Project layout
+| Folder | What it is |
+|---|---|
+| `backend/` | REST API and the background checker (Node.js, TypeScript, Express, PostgreSQL) |
+| `agent/` | Small program installed on each server to report its health |
+| `frontend/` | Web dashboard (React, Vite, Tailwind, Recharts) |
 
 ## Run locally
 Requires Node.js 22+ and PostgreSQL.
 
+**1. Backend** (API on http://localhost:4000)
 ```bash
 createdb sna_monitor
 cd backend
@@ -22,12 +31,17 @@ npm run migrate
 npm run dev
 ```
 
-API: http://localhost:4000/api/health
+**2. Dashboard** (in a second terminal, open http://localhost:5173)
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-To report a machine's health, register it (`POST /api/servers` with a name), then:
+**3. Agent** (optional, to monitor a machine). Click **+ Add server** in the dashboard, then run the
+command it shows on that machine:
 ```bash
 cd agent
-cp .env.example .env   # paste the token you received
 npm install
-npm start
+API_URL=http://localhost:5173 AGENT_TOKEN=<your token> npm start
 ```
