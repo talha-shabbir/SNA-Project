@@ -2,6 +2,8 @@
 import express, { type ErrorRequestHandler } from "express";
 import { monitorsRouter } from "./routes/monitors";
 import { incidentsRouter } from "./routes/incidents";
+import { serversRouter } from "./routes/servers";
+import { agentRouter } from "./routes/agent";
 import { startChecker } from "./checker";
 
 const app = express();
@@ -12,6 +14,8 @@ app.get("/api/health", (_req, res) => {
 });
 app.use("/api/monitors", monitorsRouter);
 app.use("/api/incidents", incidentsRouter);
+app.use("/api/servers", serversRouter);
+app.use("/api/agent", agentRouter);
 
 // If any route throws (e.g. database down), answer 500 instead of crashing.
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
