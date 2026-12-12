@@ -50,7 +50,7 @@ async function processMonitor(m: Monitor) {
   }
 }
 
-async function tick() {
+async function checkDueMonitors() {
   // "Claim" every due monitor in ONE atomic query: mark it as checked now and
   // return it. Because we update last_checked_at immediately, a slow check
   // can't be picked up a second time by the next tick.
@@ -67,6 +67,30 @@ async function tick() {
   for (const r of results) {
     if (r.status === "rejected") console.error("Check failed to save:", r.reason);
   }
+}
+
+// Servers are the opposite of monitors: we don't check them, they report to
+// us. So "down" means "we haven't heard from it for a while". This is
+// called a heartbeat: each report is a heartbeat, and no heartbeat = trouble.
+const OFFLINE_AFTER_SECONDS = 60; // agent reports every 15s, so 4 missed reports
+
+async function checkServerHeartbeats() {
+  const { rows } = await pool.query<{ id: number; name: string }>(
+    `UPDATE servers SET status = 'offline'
+     WHERE status = 'online' AND last_seen_at < now() - make_interval(secs => $1)
+     RETURNING id, name`,
+    [OFFLINE_AFTER_SECONDS],
+  );
+  for (const s of rows) {
+    await openIncident(
+      { kind: "server", id: s.id, name: s.name },
+      `Agent stopped reporting (no data for ${OFFLINE_AFTER_SECONDS}s)`,
+    );
+  }
+}
+
+async function tick() {
+  await Promise.all([checkDueMonitors(), checkServerHeartbeats()]);
 }
 
 export function startChecker() {
