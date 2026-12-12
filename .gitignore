@@ -6,3 +6,4 @@ dist/
 # Personal files, not for the public repo
 CLAUDE.md
 NOTES.md
+.claude/
