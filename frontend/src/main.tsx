@@ -5,12 +5,16 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import "./index.css";
 import { Layout } from "./components/Layout";
 import { Overview } from "./pages/Overview";
+import { MonitorDetail } from "./pages/MonitorDetail";
 
 const router = createBrowserRouter([
   {
     path: "/",
     element: <Layout />,
-    children: [{ index: true, element: <Overview /> }],
+    children: [
+      { index: true, element: <Overview /> },
+      { path: "monitors/:id", element: <MonitorDetail /> },
+    ],
   },
 ]);
 

@@ -89,13 +89,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   monitors: () => request<Monitor[]>("/monitors"),
-  monitorChecks: (id: number, limit = 120) => request<Check[]>(`/monitors/${id}/checks?limit=${limit}`),
+  monitorChecks: (id: number, minutes = 60) => request<Check[]>(`/monitors/${id}/checks?minutes=${minutes}`),
   createMonitor: (data: { name: string; type: MonitorType; target: string; interval_seconds: number }) =>
     request<Monitor>("/monitors", { method: "POST", body: JSON.stringify(data) }),
   deleteMonitor: (id: number) => request<void>(`/monitors/${id}`, { method: "DELETE" }),
 
   servers: () => request<Server[]>("/servers"),
-  serverMetrics: (id: number, limit = 240) => request<ServerMetric[]>(`/servers/${id}/metrics?limit=${limit}`),
+  serverMetrics: (id: number, minutes = 60) =>
+    request<ServerMetric[]>(`/servers/${id}/metrics?minutes=${minutes}`),
   createServer: (name: string) =>
     request<Server & { token: string }>("/servers", { method: "POST", body: JSON.stringify({ name }) }),
   deleteServer: (id: number) => request<void>(`/servers/${id}`, { method: "DELETE" }),

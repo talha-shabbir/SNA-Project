@@ -57,6 +57,31 @@ export function UsageBar({ value }: { value: number | null }) {
   );
 }
 
+// Choose how much history the graphs show.
+export const RANGES = [
+  { minutes: 60, label: "1h" },
+  { minutes: 360, label: "6h" },
+  { minutes: 1440, label: "24h" },
+];
+
+export function RangePicker({ value, onChange }: { value: number; onChange: (minutes: number) => void }) {
+  return (
+    <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+      {RANGES.map((r) => (
+        <button
+          key={r.minutes}
+          onClick={() => onChange(r.minutes)}
+          className={`rounded px-2.5 py-1 text-xs font-medium ${
+            value === r.minutes ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          {r.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ErrorBanner({ message }: { message: string | null }) {
   if (!message) return null;
   return (
