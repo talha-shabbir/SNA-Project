@@ -8,3 +8,11 @@ if (!process.env.DATABASE_URL) {
 }
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+
+// If the database restarts, connections sitting idle in the pool die and the
+// pool emits an "error" event. In Node.js an unhandled "error" event crashes
+// the whole process, so we log it instead. The pool replaces the dead
+// connection automatically on the next query.
+pool.on("error", (err) => {
+  console.error("Lost an idle database connection:", err.message);
+});
