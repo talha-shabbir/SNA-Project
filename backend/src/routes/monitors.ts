@@ -96,11 +96,15 @@ monitorsRouter.get("/:id/checks", async (req, res) => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 1000);
+  // A time window (e.g. the last 60 minutes), not "the last N checks", so
+  // graphs show real time. Capped at 24h and 5000 rows to keep responses small.
+  const minutes = Math.min(Math.max(Number(req.query.minutes) || 60, 1), 1440);
   const { rows } = await pool.query(
     `SELECT is_up, response_time_ms, status_code, packet_loss, error, checked_at
-     FROM checks WHERE monitor_id = $1 ORDER BY checked_at DESC LIMIT $2`,
-    [id, limit],
+     FROM checks
+     WHERE monitor_id = $1 AND checked_at > now() - make_interval(mins => $2)
+     ORDER BY checked_at DESC LIMIT 5000`,
+    [id, minutes],
   );
   res.json(rows);
 });

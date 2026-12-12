@@ -62,13 +62,15 @@ serversRouter.get("/:id/metrics", async (req, res) => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const limit = Math.min(Math.max(Number(req.query.limit) || 120, 1), 2000);
+  // A time window, like the monitor checks endpoint (see monitors.ts).
+  const minutes = Math.min(Math.max(Number(req.query.minutes) || 60, 1), 1440);
   const { rows } = await pool.query(
     `SELECT cpu_percent, ${PERCENT_COLUMNS},
             net_rx_bytes_per_sec, net_tx_bytes_per_sec, load_1m, recorded_at
-     FROM server_metrics WHERE server_id = $1
-     ORDER BY recorded_at DESC LIMIT $2`,
-    [id, limit],
+     FROM server_metrics
+     WHERE server_id = $1 AND recorded_at > now() - make_interval(mins => $2)
+     ORDER BY recorded_at DESC LIMIT 5000`,
+    [id, minutes],
   );
   res.json(rows);
 });
