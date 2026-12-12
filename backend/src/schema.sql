@@ -30,12 +30,53 @@ CREATE TABLE IF NOT EXISTS checks (
 );
 CREATE INDEX IF NOT EXISTS checks_monitor_time_idx ON checks (monitor_id, checked_at DESC);
 
--- An incident = one outage. Opened when a monitor goes down,
--- closed (resolved_at set) when it comes back up.
+-- A "server" is a machine running our agent. The agent pushes its
+-- health to us; we never connect to the server ourselves.
+CREATE TABLE IF NOT EXISTS servers (
+  id           SERIAL PRIMARY KEY,
+  name         TEXT NOT NULL,
+  -- The agent proves who it is with a secret token. We store only a
+  -- SHA-256 hash of it, so a leaked database doesn't leak working tokens.
+  token_hash   TEXT NOT NULL UNIQUE,
+  hostname     TEXT,         -- filled in by the agent's first report
+  os           TEXT,
+  cpu_cores    INT,
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'online', 'offline')),
+  last_seen_at TIMESTAMPTZ,  -- time of the latest report ("heartbeat")
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One row per agent report (every ~15s). Time-series, like `checks`.
+-- We store raw bytes, not percentages: percentages can always be
+-- calculated from bytes, but not the other way around.
+CREATE TABLE IF NOT EXISTS server_metrics (
+  id                   BIGSERIAL PRIMARY KEY,
+  server_id            INT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  cpu_percent          REAL NOT NULL,
+  memory_used_bytes    BIGINT NOT NULL,
+  memory_total_bytes   BIGINT NOT NULL,
+  disk_used_bytes      BIGINT NOT NULL,
+  disk_total_bytes     BIGINT NOT NULL,
+  net_rx_bytes_per_sec REAL,   -- download speed right now
+  net_tx_bytes_per_sec REAL,   -- upload speed right now
+  load_1m              REAL,   -- Linux load average (1 minute)
+  uptime_seconds       BIGINT, -- time since the server booted
+  recorded_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS server_metrics_server_time_idx ON server_metrics (server_id, recorded_at DESC);
+
+-- An incident = one outage. Opened when a monitor goes down (or a server
+-- stops reporting), closed (resolved_at set) when it comes back.
+-- Exactly one of monitor_id / server_id is set.
 CREATE TABLE IF NOT EXISTS incidents (
   id          SERIAL PRIMARY KEY,
-  monitor_id  INT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+  monitor_id  INT REFERENCES monitors(id) ON DELETE CASCADE,
+  server_id   INT REFERENCES servers(id) ON DELETE CASCADE,
   reason      TEXT,
   started_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   resolved_at TIMESTAMPTZ
 );
+-- Databases created before servers existed have the old incidents table:
+-- upgrade it in place (both statements are safe to run repeatedly).
+ALTER TABLE incidents ADD COLUMN IF NOT EXISTS server_id INT REFERENCES servers(id) ON DELETE CASCADE;
+ALTER TABLE incidents ALTER COLUMN monitor_id DROP NOT NULL;
