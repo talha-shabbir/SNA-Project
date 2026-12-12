@@ -19,6 +19,9 @@ export function Overview() {
   const m = monitors.data ?? [];
   const s = servers.data ?? [];
   const openIncidents = (incidents.data ?? []).filter((i) => !i.resolved_at).length;
+  // Until data has loaded at least once we don't KNOW the counts. Showing
+  // "0" or "No monitors yet" would be wrong when the API is just unreachable.
+  const unknown = "–";
   const responseTimes = m.map((x) => x.last_response_time_ms).filter((x): x is number => x != null);
   const avgResponse = responseTimes.length
     ? Math.round(responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length)
@@ -29,11 +32,11 @@ export function Overview() {
       <ErrorBanner message={monitors.error ?? servers.error} />
 
       <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Stat label="Monitors up" value={`${m.filter((x) => x.status === "up").length} / ${m.length}`} />
-        <Stat label="Servers online" value={`${s.filter((x) => x.status === "online").length} / ${s.length}`} />
+        <Stat label="Monitors up" value={monitors.data ? `${m.filter((x) => x.status === "up").length} / ${m.length}` : unknown} />
+        <Stat label="Servers online" value={servers.data ? `${s.filter((x) => x.status === "online").length} / ${s.length}` : unknown} />
         <Stat
           label="Open incidents"
-          value={<span className={openIncidents ? "text-red-600" : ""}>{openIncidents}</span>}
+          value={incidents.data ? <span className={openIncidents ? "text-red-600" : ""}>{openIncidents}</span> : unknown}
           hint={<Link to="/incidents" className="hover:underline">View history →</Link>}
         />
         <Stat label="Avg response time" value={avgResponse == null ? "–" : `${avgResponse} ms`} />
@@ -45,7 +48,7 @@ export function Overview() {
           action={adding !== "monitor" && <Button onClick={() => setAdding("monitor")}>+ Add monitor</Button>}
         />
         {adding === "monitor" && <AddMonitorForm onDone={() => { setAdding(null); monitors.reload(); }} />}
-        <MonitorTable monitors={m} loading={monitors.loading} />
+        <MonitorTable monitors={m} loaded={monitors.data !== null} />
       </section>
 
       <section>
@@ -54,7 +57,7 @@ export function Overview() {
           action={adding !== "server" && <Button onClick={() => setAdding("server")}>+ Add server</Button>}
         />
         {adding === "server" && <AddServerForm onDone={() => { setAdding(null); servers.reload(); }} />}
-        {!servers.loading && s.length === 0 && (
+        {servers.data?.length === 0 && (
           <Card className="p-6 text-center text-sm text-slate-500">
             No servers yet. Add one and run the agent on it to see CPU, memory and disk.
           </Card>
@@ -69,8 +72,9 @@ export function Overview() {
   );
 }
 
-function MonitorTable({ monitors, loading }: { monitors: Monitor[]; loading: boolean }) {
-  if (!loading && monitors.length === 0) {
+function MonitorTable({ monitors, loaded }: { monitors: Monitor[]; loaded: boolean }) {
+  if (!loaded) return null;
+  if (monitors.length === 0) {
     return (
       <Card className="p-6 text-center text-sm text-slate-500">
         No monitors yet. Add a website, host or port to start checking it.
