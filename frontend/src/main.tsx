@@ -9,6 +9,7 @@ import { MonitorDetail } from "./pages/MonitorDetail";
 import { ServerDetail } from "./pages/ServerDetail";
 import { Incidents } from "./pages/Incidents";
 import { Investigations } from "./pages/Investigations";
+import { InvestigationDetail } from "./pages/InvestigationDetail";
 
 const router = createBrowserRouter([
   {
@@ -20,6 +21,7 @@ const router = createBrowserRouter([
       { path: "servers/:id", element: <ServerDetail /> },
       { path: "incidents", element: <Incidents /> },
       { path: "investigations", element: <Investigations /> },
+      { path: "investigations/:id", element: <InvestigationDetail /> },
     ],
   },
 ]);
