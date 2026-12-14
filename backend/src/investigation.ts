@@ -333,8 +333,8 @@ function bgpLayer({ bgp, network }: Evidence): Layer {
   const sp = bgp.server_prefix;
   if (sp) {
     summary +=
-      ` The server's own address block ${sp.prefix} was withdrawn ${sp.withdrawals_during} times during ` +
-      `the outage (${sp.withdrawals_before} times in the 3 hours before).`;
+      ` The server's own address block ${sp.prefix} was withdrawn ${times(sp.withdrawals_during)} during ` +
+      `the outage (${times(sp.withdrawals_before)} in the 3 hours before).`;
   }
   // "Unusual" = far outside the normal slot-to-slot variation, or the
   // server's prefix being withdrawn much more than normal.
@@ -362,5 +362,6 @@ function describeMeasurement(m: AtlasMeasurement) {
   };
 }
 
+const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 const round = (v: number) => Math.round(v * 10) / 10;
 const fmt = (v: number | null) => (v == null ? "?" : String(v));

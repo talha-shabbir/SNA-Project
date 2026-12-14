@@ -219,9 +219,14 @@ function Verdict({ evidence: e, events }: { evidence: Evidence; events: Timeline
   // application layer comes from what was reported: by users, the news, and
   // the company's own status page (see the timeline).
   const sources = [...new Set(events.map((ev) => ev.source))];
-  const layer7 = events.length
-    ? `${events.length} reports in the timeline below, from ${sources.join(", ")}.`
-    : "Users could not use the service during this time (news and outage reports).";
+  const first = events[0];
+  const last = events.at(-1);
+  const layer7 =
+    first && last
+      ? `First reported at ${formatDateTime(first.happened_at)} (${first.source}). Last update at ` +
+        `${formatDateTime(last.happened_at)} (${last.source}): ${last.description} ` +
+        `${events.length} entries in the timeline below.`
+      : "Users could not use the service during this time (news and outage reports).";
   return (
     <Card className="mb-6 p-4">
       <SectionHeader title="Verdict: which layer failed?" />

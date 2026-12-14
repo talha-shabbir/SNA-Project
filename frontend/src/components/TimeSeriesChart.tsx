@@ -115,7 +115,7 @@ export function TimeSeriesChart({
             stroke="#ef4444"
             strokeOpacity={0.3}
             strokeDasharray="3 3"
-            label={{ value: highlight.label, position: "insideTop", fontSize: 11, fill: "#b91c1c" }}
+            label={{ value: highlight.label, position: "insideBottom", fontSize: 11, fill: "#b91c1c" }}
           />
         )}
         {markers.map((m) => (
