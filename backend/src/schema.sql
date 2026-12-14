@@ -98,3 +98,17 @@ CREATE TABLE IF NOT EXISTS investigations (
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK (outage_end > outage_start)
 );
+
+-- What people and the company itself said during an outage, with sources:
+-- status page updates, news reports, outage trackers. This is the evidence
+-- for the application layer, which we can't measure from outside.
+CREATE TABLE IF NOT EXISTS investigation_events (
+  id               SERIAL PRIMARY KEY,
+  investigation_id INT NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
+  happened_at      TIMESTAMPTZ NOT NULL,
+  source           TEXT NOT NULL,   -- e.g. "Meta status page", "PerthNow"
+  description      TEXT NOT NULL,
+  url              TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS investigation_events_inv_idx ON investigation_events (investigation_id, happened_at);
