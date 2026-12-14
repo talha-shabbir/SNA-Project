@@ -12,7 +12,7 @@ export const monitorsRouter = Router();
 
 // Hostname or IPv4 address. Must not start with "-" so it can never be
 // mistaken for a command-line option by `ping`.
-const HOST_RE = /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/;
+export const HOST_RE = /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/;
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(100),
