@@ -73,6 +73,104 @@ export type Incident = {
   duration_seconds: number;
 };
 
+// ---------- Outage investigations ----------
+
+export type Investigation = {
+  id: number;
+  title: string;
+  target: string;
+  asn: number | null;
+  ping_msm_id: number | null;
+  traceroute_msm_id: number | null;
+  outage_start: string;
+  outage_end: string;
+  notes: string | null;
+  created_at: string;
+};
+
+export type AtlasMeasurement = {
+  id: number;
+  type: string;
+  target: string;
+  target_ip: string | null;
+  description: string | null;
+  interval: number | null;
+  participant_count: number | null;
+};
+
+// What /investigations/discover finds out about a hostname.
+export type Discovery = {
+  host: string;
+  ip: string;
+  prefix: string;
+  asn: number | null;
+  holder: string | null;
+  keyword: string;
+  ping: AtlasMeasurement[];
+  traceroute: AtlasMeasurement[];
+};
+
+export type LayerStatus = "ok" | "degraded" | "failed" | "unknown";
+
+export type MeasurementInfo = {
+  id: number;
+  target: string;
+  target_ip: string | null;
+  description: string | null;
+  probes: number | null;
+  url: string;
+};
+
+type PingSummary = { probes: number; results: number; loss_percent: number | null; latency_ms: number | null };
+export type Hop = { hop: number; ip: string | null; rtt_ms: number | null };
+export type TracePath = { time: string; reached: boolean; hops: Hop[] };
+type BgpStats = { slots: number; average: number | null; max: number | null; stddev: number | null };
+
+export type Evidence = {
+  window: { start: string; end: string };
+  network: {
+    asn: number;
+    holder: string | null;
+    visibility_now: { seeing: number; total: number } | null;
+  } | null;
+  ping: {
+    measurement: MeasurementInfo;
+    series: ({ time: string } & PingSummary)[];
+    before: PingSummary;
+    during: PingSummary;
+  } | null;
+  traceroute: {
+    measurement: MeasurementInfo;
+    probes: { probe_id: number; before: TracePath | null; during: TracePath | null; path_changed: boolean | null }[];
+    before: { traced: number; reached: number };
+    during: { traced: number; reached: number };
+    path_changes: number;
+  } | null;
+  bgp: {
+    slot_minutes: number;
+    series: { starttime: string; announcements: number; withdrawals: number }[];
+    before: BgpStats;
+    during: BgpStats;
+    withdrawals_during: number;
+  } | null;
+  errors: string[];
+  verdict: {
+    layers: { key: string; name: string; status: LayerStatus; summary: string; source: string }[];
+    conclusion: string;
+  };
+};
+
+export type NewInvestigation = {
+  title: string;
+  target: string;
+  asn: number | null;
+  ping_msm_id: number | null;
+  traceroute_msm_id: number | null;
+  outage_start: string;
+  outage_end: string;
+  notes: string | null;
+};
+
 // One helper for every request: sends JSON, and turns API errors into
 // JavaScript errors carrying the API's own message (e.g. "Not a valid URL").
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -102,4 +200,11 @@ export const api = {
   deleteServer: (id: number) => request<void>(`/servers/${id}`, { method: "DELETE" }),
 
   incidents: () => request<Incident[]>("/incidents"),
+
+  investigations: () => request<Investigation[]>("/investigations"),
+  investigation: (id: number) => request<Investigation & { evidence: Evidence }>(`/investigations/${id}`),
+  discover: (host: string) => request<Discovery>(`/investigations/discover?host=${encodeURIComponent(host)}`),
+  createInvestigation: (data: NewInvestigation) =>
+    request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(data) }),
+  deleteInvestigation: (id: number) => request<void>(`/investigations/${id}`, { method: "DELETE" }),
 };
