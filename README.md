@@ -13,6 +13,33 @@ Semester project for Systems & Network Administration.
   probes (ping, traceroute) and BGP routing data, and find which network layer failed
 - ⏳ Alerts, Docker, cloud deployment, CI/CD
 
+## Architecture
+```mermaid
+flowchart TB
+    sites["Websites and hosts<br/>(HTTP, ping, TCP)"]
+    servers["Servers running the agent<br/>(CPU, RAM, disk, network)"]
+    ripe["RIPE Atlas and RIPEstat<br/>(global probes, BGP)"]
+
+    subgraph backend["Backend: Node.js, Express, TypeScript"]
+        checker["Checker<br/>runs due checks every 5s"]
+        api["REST API"]
+        investigator["Investigator<br/>layer-by-layer verdict"]
+        db[("PostgreSQL")]
+    end
+
+    dashboard["Dashboard: React, Vite"]
+    user(["Admin / user"])
+
+    checker -- "checks (we pull)" --> sites
+    servers -- "reports (agents push)" --> api
+    investigator -- "fetches past measurements" --> ripe
+    checker --> db
+    api <--> db
+    investigator --> db
+    api --> dashboard
+    dashboard --> user
+```
+
 ## Project layout
 | Folder | What it is |
 |---|---|
