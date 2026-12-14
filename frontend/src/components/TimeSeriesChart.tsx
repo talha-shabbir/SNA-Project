@@ -3,7 +3,17 @@
 //
 // The time axis is a real clock: points are placed by WHEN they happened,
 // so if there was no data for 10 minutes, you see a 10-minute gap.
-import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceArea,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { formatDateTime, formatTime } from "../format";
 
 type Series = {
@@ -20,6 +30,7 @@ type Props = {
   windowMinutes?: number;          // how much time the x-axis covers, ending now...
   range?: [number, number];        // ...or a fixed time range (ms), e.g. around a past outage
   highlight?: { from: number; to: number; label: string }; // shaded band, e.g. the outage
+  markers?: { at: number; label: string }[];                // vertical lines, e.g. status page updates
   yMax?: number;                   // e.g. 100 for percentages
   height?: number;
 };
@@ -36,6 +47,7 @@ export function TimeSeriesChart({
   windowMinutes = 60,
   range,
   highlight,
+  markers = [],
   yMax,
   height = 220,
 }: Props) {
@@ -106,6 +118,15 @@ export function TimeSeriesChart({
             label={{ value: highlight.label, position: "insideTop", fontSize: 11, fill: "#b91c1c" }}
           />
         )}
+        {markers.map((m) => (
+          <ReferenceLine
+            key={`${m.at}-${m.label}`}
+            x={m.at}
+            stroke="#64748b"
+            strokeDasharray="2 3"
+            label={{ value: m.label, position: "insideTopLeft", fontSize: 10, fill: "#475569" }}
+          />
+        ))}
         {series.map((s) => (
           <Area
             key={s.key}

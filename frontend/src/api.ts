@@ -165,6 +165,15 @@ export type Evidence = {
   };
 };
 
+// Something reported during the outage: a status page update, a news report...
+export type TimelineEvent = {
+  id: number;
+  happened_at: string;
+  source: string;
+  description: string;
+  url: string | null;
+};
+
 export type NewInvestigation = {
   title: string;
   target: string;
@@ -207,9 +216,14 @@ export const api = {
   incidents: () => request<Incident[]>("/incidents"),
 
   investigations: () => request<Investigation[]>("/investigations"),
-  investigation: (id: number) => request<Investigation & { evidence: Evidence }>(`/investigations/${id}`),
+  investigation: (id: number) =>
+    request<Investigation & { events: TimelineEvent[]; evidence: Evidence }>(`/investigations/${id}`),
   discover: (host: string) => request<Discovery>(`/investigations/discover?host=${encodeURIComponent(host)}`),
   createInvestigation: (data: NewInvestigation) =>
     request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(data) }),
   deleteInvestigation: (id: number) => request<void>(`/investigations/${id}`, { method: "DELETE" }),
+  addTimelineEvent: (id: number, data: Omit<TimelineEvent, "id">) =>
+    request<TimelineEvent>(`/investigations/${id}/events`, { method: "POST", body: JSON.stringify(data) }),
+  deleteTimelineEvent: (id: number, eventId: number) =>
+    request<void>(`/investigations/${id}/events/${eventId}`, { method: "DELETE" }),
 };
