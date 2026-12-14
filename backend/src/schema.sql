@@ -80,3 +80,21 @@ CREATE TABLE IF NOT EXISTS incidents (
 -- upgrade it in place (both statements are safe to run repeatedly).
 ALTER TABLE incidents ADD COLUMN IF NOT EXISTS server_id INT REFERENCES servers(id) ON DELETE CASCADE;
 ALTER TABLE incidents ALTER COLUMN monitor_id DROP NOT NULL;
+
+-- An investigation = a look back at an outage that already happened (often
+-- one we weren't monitoring, like a big public service going down). We store
+-- only what to look at; the evidence itself is fetched from RIPE's public
+-- measurement data each time the investigation is opened.
+CREATE TABLE IF NOT EXISTS investigations (
+  id                SERIAL PRIMARY KEY,
+  title             TEXT NOT NULL,
+  target            TEXT NOT NULL,   -- the service's hostname, e.g. web.whatsapp.com
+  asn               INT,             -- the company's network (AS number), for BGP data
+  ping_msm_id       INT,             -- RIPE Atlas ping measurement id
+  traceroute_msm_id INT,             -- RIPE Atlas traceroute measurement id
+  outage_start      TIMESTAMPTZ NOT NULL,  -- when users said it broke
+  outage_end        TIMESTAMPTZ NOT NULL,  -- when it came back
+  notes             TEXT,            -- where the outage times come from (news, status page...)
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (outage_end > outage_start)
+);
