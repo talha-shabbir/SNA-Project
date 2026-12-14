@@ -1,8 +1,9 @@
-// One investigation: the verdict (which layer failed), then the evidence for
-// each layer: ping (reachability), traceroute (the path) and BGP (routing).
-import { useState, type ReactNode } from "react";
+// One investigation: the verdict (which layer failed), the reported timeline
+// (status page, news), then the evidence for each layer: ping
+// (reachability), traceroute (the path) and BGP (routing).
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, type Evidence, type LayerStatus, type TracePath } from "../api";
+import { api, type Evidence, type LayerStatus, type TimelineEvent, type TracePath } from "../api";
 import { usePolling } from "../hooks/usePolling";
 import { formatDateTime, formatDuration } from "../format";
 import { TimeSeriesChart } from "../components/TimeSeriesChart";
@@ -36,11 +37,13 @@ export function InvestigationDetail() {
     );
   }
 
-  const { evidence: e, ...meta } = inv.data;
+  const { evidence: e, events, ...meta } = inv.data;
   const outageFrom = new Date(meta.outage_start).getTime();
   const outageTo = new Date(meta.outage_end).getTime();
   const range: [number, number] = [new Date(e.window.start).getTime(), new Date(e.window.end).getTime()];
   const highlight = { from: outageFrom, to: outageTo, label: "Outage" };
+  // Numbered lines on the charts, matching the numbers in the timeline.
+  const markers = events.map((ev, i) => ({ at: new Date(ev.happened_at).getTime(), label: String(i + 1) }));
 
   async function remove() {
     if (!confirm(`Delete the investigation "${meta.title}"?`)) return;
@@ -74,7 +77,8 @@ export function InvestigationDetail() {
         </div>
       )}
 
-      <Verdict evidence={e} />
+      <Verdict evidence={e} events={events} />
+      <Timeline investigationId={id} events={events} onChange={inv.reload} />
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         <Stat
@@ -114,6 +118,7 @@ export function InvestigationDetail() {
             formatValue={(v) => `${Math.round(v)} ms`}
             range={range}
             highlight={highlight}
+            markers={markers}
           />
           <h3 className="mt-6 mb-2 text-sm font-medium">Packet loss</h3>
           <TimeSeriesChart
@@ -125,6 +130,7 @@ export function InvestigationDetail() {
             height={140}
             range={range}
             highlight={highlight}
+            markers={markers}
           />
         </Card>
       )}
@@ -148,6 +154,7 @@ export function InvestigationDetail() {
             formatValue={(v) => Math.round(v).toLocaleString()}
             range={range}
             highlight={highlight}
+            markers={markers}
           />
         </Card>
       )}
@@ -207,23 +214,146 @@ function BgpDataEnd({
   );
 }
 
-function Verdict({ evidence: e }: { evidence: Evidence }) {
+function Verdict({ evidence: e, events }: { evidence: Evidence; events: TimelineEvent[] }) {
+  // We can't measure inside the company's applications from outside, so the
+  // application layer comes from what was reported: by users, the news, and
+  // the company's own status page (see the timeline).
+  const sources = [...new Set(events.map((ev) => ev.source))];
+  const layer7 = events.length
+    ? `${events.length} reports in the timeline below, from ${sources.join(", ")}.`
+    : "Users could not use the service during this time (news and outage reports).";
   return (
     <Card className="mb-6 p-4">
       <SectionHeader title="Verdict: which layer failed?" />
       <div className="divide-y divide-slate-100">
-        {/* The application layer comes from what users reported, not from a measurement. */}
         <LayerRow
           status="reported"
           name="Layer 7 · Application (the service itself)"
-          summary="Users could not use the service during this time (news and outage reports)."
-          source="User reports"
+          summary={layer7}
+          source={sources.length ? sources.join(", ") : "User reports"}
         />
         {e.verdict.layers.map((l) => (
           <LayerRow key={l.key} status={l.status} name={l.name} summary={l.summary} source={l.source} />
         ))}
       </div>
       <p className="mt-4 rounded-lg bg-slate-900 p-4 text-sm leading-relaxed text-white">{e.verdict.conclusion}</p>
+    </Card>
+  );
+}
+
+const inputClass =
+  "w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-slate-500 focus:outline-none";
+
+// What was reported during the outage, oldest first, each with its source.
+function Timeline({
+  investigationId,
+  events,
+  onChange,
+}: {
+  investigationId: number;
+  events: TimelineEvent[];
+  onChange: () => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [when, setWhen] = useState("");
+  const [source, setSource] = useState("");
+  const [description, setDescription] = useState("");
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.addTimelineEvent(investigationId, {
+        happened_at: new Date(when).toISOString(), // local time -> UTC
+        source,
+        description,
+        url: url.trim() || null,
+      });
+      setAdding(false);
+      setWhen("");
+      setSource("");
+      setDescription("");
+      setUrl("");
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function remove(ev: TimelineEvent) {
+    if (!confirm("Remove this timeline entry?")) return;
+    await api.deleteTimelineEvent(investigationId, ev.id);
+    onChange();
+  }
+
+  return (
+    <Card className="mb-6 p-4">
+      <SectionHeader
+        title="Timeline: what was reported"
+        action={
+          !adding && (
+            <Button variant="secondary" onClick={() => setAdding(true)}>
+              + Add entry
+            </Button>
+          )
+        }
+      />
+      {events.length === 0 && !adding && (
+        <p className="text-sm text-slate-500">
+          No entries yet. Add status page updates and news reports, with their source.
+        </p>
+      )}
+      <ol className="space-y-3">
+        {events.map((ev, i) => (
+          <li key={ev.id} className="flex gap-3 text-sm">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-medium text-white">
+              {i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs text-slate-500">
+                {formatDateTime(ev.happened_at)} ·{" "}
+                {ev.url ? <ExternalLink href={ev.url}>{ev.source}</ExternalLink> : ev.source}
+              </div>
+              <div className="text-slate-800">{ev.description}</div>
+            </div>
+            <button onClick={() => remove(ev)} className="self-start text-xs text-slate-400 hover:text-red-600">
+              Remove
+            </button>
+          </li>
+        ))}
+      </ol>
+      {adding && (
+        <form onSubmit={add} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">When (your local time)</span>
+            <input type="datetime-local" className={inputClass} value={when} onChange={(e) => setWhen(e.target.value)} required />
+          </label>
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">Source</span>
+            <input className={inputClass} value={source} onChange={(e) => setSource(e.target.value)} placeholder="Meta status page" required />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            <span className="mb-1 block font-medium">What was reported</span>
+            <input className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} required />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            <span className="mb-1 block font-medium">Link (optional)</span>
+            <input className={inputClass} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+          </label>
+          {error && <p className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit">Add</Button>
+            <Button type="button" variant="secondary" onClick={() => setAdding(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {events.length > 0 && (
+        <p className="mt-3 text-xs text-slate-400">The numbers also appear as dashed lines on the charts below.</p>
+      )}
     </Card>
   );
 }
