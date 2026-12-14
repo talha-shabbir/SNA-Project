@@ -3,7 +3,7 @@
 //
 // The time axis is a real clock: points are placed by WHEN they happened,
 // so if there was no data for 10 minutes, you see a 10-minute gap.
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatDateTime, formatTime } from "../format";
 
 type Series = {
@@ -17,7 +17,9 @@ type Props = {
   timeKey: string;                 // field holding the ISO time, e.g. "checked_at"
   series: Series[];
   formatValue: (value: number) => string;
-  windowMinutes: number;           // how much time the x-axis covers, ending now
+  windowMinutes?: number;          // how much time the x-axis covers, ending now...
+  range?: [number, number];        // ...or a fixed time range (ms), e.g. around a past outage
+  highlight?: { from: number; to: number; label: string }; // shaded band, e.g. the outage
   yMax?: number;                   // e.g. 100 for percentages
   height?: number;
 };
@@ -26,7 +28,17 @@ type Props = {
 // between and break the line instead of drawing a straight line across.
 const GAP_FACTOR = 3;
 
-export function TimeSeriesChart({ data, timeKey, series, formatValue, windowMinutes, yMax, height = 220 }: Props) {
+export function TimeSeriesChart({
+  data,
+  timeKey,
+  series,
+  formatValue,
+  windowMinutes = 60,
+  range,
+  highlight,
+  yMax,
+  height = 220,
+}: Props) {
   if (data.length < 2) {
     return (
       <div className="flex items-center justify-center text-sm text-slate-500" style={{ height }}>
@@ -53,6 +65,7 @@ export function TimeSeriesChart({ data, timeKey, series, formatValue, windowMinu
   });
 
   const now = Date.now();
+  const domain = range ?? [now - windowMinutes * 60_000, now];
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={withBreaks} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -61,7 +74,7 @@ export function TimeSeriesChart({ data, timeKey, series, formatValue, windowMinu
           dataKey="t"
           type="number"
           scale="time"
-          domain={[now - windowMinutes * 60_000, now]}
+          domain={domain}
           tickFormatter={(t: number) => formatTime(new Date(t).toISOString())}
           tick={{ fontSize: 11, fill: "#64748b" }}
           tickLine={false}
@@ -81,6 +94,18 @@ export function TimeSeriesChart({ data, timeKey, series, formatValue, windowMinu
           formatter={(value, name) => [formatValue(Number(value)), name]}
           contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: "#e2e8f0" }}
         />
+        {highlight && (
+          <ReferenceArea
+            x1={highlight.from}
+            x2={highlight.to}
+            fill="#ef4444"
+            fillOpacity={0.08}
+            stroke="#ef4444"
+            strokeOpacity={0.3}
+            strokeDasharray="3 3"
+            label={{ value: highlight.label, position: "insideTop", fontSize: 11, fill: "#b91c1c" }}
+          />
+        )}
         {series.map((s) => (
           <Area
             key={s.key}
