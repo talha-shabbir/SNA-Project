@@ -115,15 +115,18 @@ export async function asHolder(asn: number): Promise<string> {
   return body.data.holder;
 }
 
-// BGP routing messages about this AS's networks, counted per time slot, as seen by
-// RIPE's route collectors. A sudden burst (especially of withdrawals) means
-// the network's routes were changing: being pulled from the internet or moved.
+// BGP routing messages, counted per time slot, as seen by RIPE's route
+// collectors. `resource` is an AS ("AS32934": all of a company's networks) or
+// one prefix ("157.240.205.0/24": one block of addresses).
+// A sudden burst means routes were changing: being moved or pulled from the
+// internet. Withdrawals can only be counted for a prefix, because a withdrawal
+// message only names the addresses, not the AS that used to announce them.
 export type BgpActivity = { starttime: string; announcements: number; withdrawals: number };
 
 // RIPEstat picks the slot size itself (10 minutes for a few hours of data,
 // 1 hour for a day or two), so we return it along with the counts.
 export async function bgpActivity(
-  asn: number,
+  resource: string,
   start: Date,
   end: Date,
 ): Promise<{ slot_seconds: number; updates: BgpActivity[] }> {
@@ -133,7 +136,7 @@ export async function bgpActivity(
       updates: { starttime: string; announcements: number | null; withdrawals: number | null }[];
     };
   }>(
-    `${STAT}/bgp-update-activity/data.json?resource=AS${asn}&starttime=${statTime(start)}&endtime=${statTime(end)}`,
+    `${STAT}/bgp-update-activity/data.json?resource=${encodeURIComponent(resource)}&starttime=${statTime(start)}&endtime=${statTime(end)}`,
     ttlFor(end),
   );
   // RIPEstat leaves a count out (null) when it was zero.

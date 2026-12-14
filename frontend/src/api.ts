@@ -148,10 +148,15 @@ export type Evidence = {
   } | null;
   bgp: {
     slot_minutes: number;
-    series: { starttime: string; announcements: number; withdrawals: number }[];
+    series: { starttime: string; announcements: number }[];
     before: BgpStats;
     during: BgpStats;
-    withdrawals_during: number;
+    server_prefix: {
+      prefix: string;
+      withdrawals_before: number;
+      withdrawals_during: number;
+      announcements_during: number;
+    } | null;
   } | null;
   errors: string[];
   verdict: {

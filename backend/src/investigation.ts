@@ -8,6 +8,7 @@
 
 import {
   asHolder,
+  networkInfo,
   atlasMeasurement,
   atlasResults,
   bgpActivity,
@@ -39,6 +40,9 @@ export async function investigate(input: InvestigationInput) {
   const isDuring = (t: number) => t >= outageStart.getTime() && t <= outageEnd.getTime();
   const isBefore = (t: number) => t < outageStart.getTime();
 
+  // The address block (prefix) of the measured server, for BGP withdrawals.
+  const prefix = await serverPrefix(input.ping_msm_id ?? input.traceroute_msm_id).catch(() => null);
+
   // Fetch everything in parallel. If one source fails (RIPE down, bad id),
   // we still show the others: allSettled never throws.
   const [ping, traceroute, bgp, visibility, holder] = await Promise.allSettled([
@@ -46,7 +50,7 @@ export async function investigate(input: InvestigationInput) {
     input.traceroute_msm_id
       ? tracerouteEvidence(input.traceroute_msm_id, windowStart, windowEnd, outageStart, outageEnd)
       : null,
-    input.asn ? bgpEvidence(input.asn, windowStart, windowEnd, outageStart, outageEnd) : null,
+    input.asn ? bgpEvidence(input.asn, prefix, windowStart, windowEnd, outageStart, outageEnd) : null,
     input.asn ? routingVisibility(input.asn) : null,
     input.asn ? asHolder(input.asn) : null,
   ]);
@@ -177,22 +181,62 @@ const routeKey = (p: Path) => p.hops.map((h) => h.ip).filter(Boolean).join(">");
 
 // ---------- Routing: BGP ----------
 
-async function bgpEvidence(asn: number, start: Date, end: Date, outageStart: Date, outageEnd: Date) {
-  const { slot_seconds, updates: series } = await bgpActivity(asn, start, end);
+async function bgpEvidence(
+  asn: number,
+  prefix: string | null,
+  start: Date,
+  end: Date,
+  outageStart: Date,
+  outageEnd: Date,
+) {
+  const [company, server] = await Promise.all([
+    bgpActivity(`AS${asn}`, start, end),
+    prefix ? bgpActivity(prefix, start, end) : null,
+  ]);
+
   // A time slot counts as "during" if any part of it overlaps the outage.
-  const SLOT = slot_seconds * 1000;
-  const slotStart = (r: (typeof series)[number]) => new Date(r.starttime).getTime();
-  const overlaps = (t: number) => t + SLOT > outageStart.getTime() && t < outageEnd.getTime();
-  const beforeRows = series.filter((r) => slotStart(r) + SLOT <= outageStart.getTime());
-  const duringRows = series.filter((r) => overlaps(slotStart(r)));
-  const totals = (rows: typeof series) => rows.map((r) => r.announcements + r.withdrawals);
-  return {
-    slot_minutes: slot_seconds / 60,
-    series,
-    before: stats(totals(beforeRows)),
-    during: stats(totals(duringRows)),
-    withdrawals_during: duringRows.reduce((s, r) => s + r.withdrawals, 0),
+  const split = ({ slot_seconds, updates }: Awaited<ReturnType<typeof bgpActivity>>) => {
+    const SLOT = slot_seconds * 1000;
+    const startOf = (r: (typeof updates)[number]) => new Date(r.starttime).getTime();
+    return {
+      before: updates.filter((r) => startOf(r) + SLOT <= outageStart.getTime()),
+      during: updates.filter((r) => startOf(r) + SLOT > outageStart.getTime() && startOf(r) < outageEnd.getTime()),
+    };
   };
+
+  // The whole company: how busy was routing? (announcements only, see ripe.ts)
+  const c = split(company);
+  const announcements = (rows: typeof company.updates) => rows.map((r) => r.announcements);
+
+  // The server's own prefix: was it withdrawn from the internet?
+  let serverPrefix = null;
+  if (prefix && server) {
+    const p = split(server);
+    const sum = (rows: typeof server.updates, key: "announcements" | "withdrawals") =>
+      rows.reduce((s, r) => s + r[key], 0);
+    serverPrefix = {
+      prefix,
+      withdrawals_before: sum(p.before, "withdrawals"),
+      withdrawals_during: sum(p.during, "withdrawals"),
+      announcements_during: sum(p.during, "announcements"),
+    };
+  }
+
+  return {
+    slot_minutes: company.slot_seconds / 60,
+    series: company.updates.map((u) => ({ starttime: u.starttime, announcements: u.announcements })),
+    before: stats(announcements(c.before)),
+    during: stats(announcements(c.during)),
+    server_prefix: serverPrefix,
+  };
+}
+
+// Which prefix (address block) the measured server's IP belongs to.
+async function serverPrefix(msmId: number | null): Promise<string | null> {
+  if (!msmId) return null;
+  const m = await atlasMeasurement(msmId);
+  if (!m.target_ip) return null;
+  return (await networkInfo(m.target_ip)).prefix ?? null;
 }
 
 function stats(values: number[]) {
@@ -283,14 +327,25 @@ function bgpLayer({ bgp, network }: Evidence): Layer {
   }
   const name = network.holder ? `${network.holder} (AS${network.asn})` : `AS${network.asn}`;
   const per = `per ${bgp.slot_minutes} minutes`;
-  const summary =
-    `${name}: at most ${during.max.toLocaleString("en")} routing updates ${per} during the outage, ` +
-    `compared with ${before.average.toLocaleString("en")} ${per} on average before it ` +
-    `(${bgp.withdrawals_during.toLocaleString("en")} route withdrawals during the outage).`;
-  // "Unusual" = far outside the normal slot-to-slot variation.
+  let summary =
+    `${name}: at most ${during.max.toLocaleString("en")} route announcements ${per} during the outage, ` +
+    `compared with ${before.average.toLocaleString("en")} ${per} on average before it.`;
+  const sp = bgp.server_prefix;
+  if (sp) {
+    summary +=
+      ` The server's own address block ${sp.prefix} was withdrawn ${sp.withdrawals_during} times during ` +
+      `the outage (${sp.withdrawals_before} times in the 3 hours before).`;
+  }
+  // "Unusual" = far outside the normal slot-to-slot variation, or the
+  // server's prefix being withdrawn much more than normal.
   const limit = before.average + 3 * (before.stddev ?? 0);
+  const prefixPulled = sp != null && sp.withdrawals_during >= 5 && sp.withdrawals_during > sp.withdrawals_before * 3;
   const status: LayerStatus =
-    during.max > limit * 3 ? "failed" : during.max > limit && during.max > before.average * 2 ? "degraded" : "ok";
+    during.max > limit * 3 || prefixPulled
+      ? "failed"
+      : during.max > limit && during.max > before.average * 2
+        ? "degraded"
+        : "ok";
   return { ...base, status, summary };
 }
 

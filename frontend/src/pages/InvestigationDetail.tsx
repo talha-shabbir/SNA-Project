@@ -93,9 +93,9 @@ export function InvestigationDetail() {
           hint={e.traceroute ? `before: ${e.traceroute.before.reached} / ${e.traceroute.before.traced}` : undefined}
         />
         <Stat
-          label="BGP route withdrawals"
-          value={e.bgp ? e.bgp.withdrawals_during.toLocaleString() : "–"}
-          hint="during the outage"
+          label="BGP withdrawals of the server's prefix"
+          value={e.bgp?.server_prefix ? e.bgp.server_prefix.withdrawals_during.toLocaleString() : "–"}
+          hint={e.bgp?.server_prefix ? `${e.bgp.server_prefix.prefix}, during the outage` : undefined}
         />
       </div>
 
@@ -133,19 +133,18 @@ export function InvestigationDetail() {
         <Card className="mb-6 p-4">
           <SectionHeader title="Routing · BGP updates for the company's network" />
           <p className="mb-3 text-xs text-slate-500">
-            BGP is how networks tell each other "send traffic for these addresses to me". These are the routing messages
-            about AS{e.network?.asn} seen by RIPE's collectors, per {e.bgp.slot_minutes} minutes. A routing failure
-            shows up as a burst of updates and withdrawals (routes being pulled from the internet).
+            BGP is how networks tell each other "send traffic for these addresses to me". These are the route
+            announcements for AS{e.network?.asn} seen by RIPE's collectors, per {e.bgp.slot_minutes} minutes. A routing
+            failure shows up as a sudden burst, and as the server's address block being withdrawn (pulled from the
+            internet).
             {e.network?.visibility_now &&
               ` Right now ${e.network.visibility_now.seeing} of ${e.network.visibility_now.total} RIPE peers can see its routes.`}
+            <BgpDataEnd series={e.bgp.series} windowEnd={range[1]} slotMinutes={e.bgp.slot_minutes} />
           </p>
           <TimeSeriesChart
             data={e.bgp.series}
             timeKey="starttime"
-            series={[
-              { key: "announcements", label: "Announcements", color: "#7c3aed" },
-              { key: "withdrawals", label: "Withdrawals", color: "#dc2626" },
-            ]}
+            series={[{ key: "announcements", label: "Announcements", color: "#7c3aed" }]}
             formatValue={(v) => Math.round(v).toLocaleString()}
             range={range}
             highlight={highlight}
@@ -182,6 +181,29 @@ export function InvestigationDetail() {
         </ul>
       </Card>
     </div>
+  );
+}
+
+// RIPEstat publishes BGP data a few hours late, so for a recent outage the
+// line can stop early. Say so, so it isn't mistaken for missing routes.
+function BgpDataEnd({
+  series,
+  windowEnd,
+  slotMinutes,
+}: {
+  series: { starttime: string }[];
+  windowEnd: number;
+  slotMinutes: number;
+}) {
+  const last = series.at(-1);
+  if (!last) return null;
+  const lastEnd = new Date(last.starttime).getTime() + slotMinutes * 60_000;
+  if (windowEnd - lastEnd < 30 * 60_000) return null;
+  return (
+    <span className="text-amber-700">
+      {" "}RIPEstat has only published data up to {formatDateTime(new Date(lastEnd).toISOString())} so far (it lags a
+      few hours behind).
+    </span>
   );
 }
 
