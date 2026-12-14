@@ -9,6 +9,8 @@ Semester project for Systems & Network Administration.
 - ✅ Backend API + checker (HTTP, ICMP ping, TCP port checks, incident tracking)
 - ✅ Server agent (CPU, memory, disk, network, load, uptime) with offline detection
 - ✅ Web dashboard (live status, graphs, server health, incident history)
+- ✅ Outage investigations: look back at past outages of any service using public RIPE Atlas
+  probes (ping, traceroute) and BGP routing data, and find which network layer failed
 - ⏳ Alerts, Docker, cloud deployment, CI/CD
 
 ## Project layout
@@ -17,6 +19,21 @@ Semester project for Systems & Network Administration.
 | `backend/` | REST API and the background checker (Node.js, TypeScript, Express, PostgreSQL) |
 | `agent/` | Small program installed on each server to report its health |
 | `frontend/` | Web dashboard (React, Vite, Tailwind, Recharts) |
+
+## Outage investigations
+Our own monitors only see what happens while they are running. To explain an outage that already
+happened (for example WhatsApp, Instagram and Facebook going down on 14 Dec 2026), the
+**Investigations** page uses public internet measurement data from [RIPE NCC](https://www.ripe.net/):
+
+- **RIPE Atlas** ping and traceroute results from probes around the world (layer 3: was the server
+  reachable, was the network path intact?)
+- **RIPEstat** BGP data for the company's network (routing: were its routes withdrawn from the
+  internet?)
+
+Type a hostname and the backend finds its IP (DNS), its network (AS number) and matching Atlas
+measurements. Enter when users reported the outage, and the page compares "during" with "before"
+for every layer and says which one failed. For the 14 Dec outage, every network layer was healthy,
+which points to a failure inside Meta's own applications (layer 7).
 
 ## Run locally
 Requires Node.js 22+ and PostgreSQL.
